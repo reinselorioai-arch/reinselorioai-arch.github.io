@@ -218,6 +218,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .contact__form .btn{font-size:18px;padding:15px 20px;margin-top:6px}
 .form__note{margin:0;min-height:1.2em;font-size:14px;color:var(--mint)}
 .form__note.err{color:var(--pink)}
+.form__note a{color:inherit;text-decoration:underline}
+.form__hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0;pointer-events:none}
+.contact__form .btn:disabled{opacity:.6;cursor:progress;pointer-events:none}
 .contact__toon-wrap{position:relative;align-self:end}
 .contact__toon-spot{position:absolute;left:50%;bottom:-10%;width:120%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:#2f2f2f;filter:blur(60px);opacity:.9}
 .contact__toon{width:100%;margin-bottom:-2px;-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 100%);mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}
@@ -454,6 +457,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
         <label>Name<input name="name" type="text" autocomplete="name" required placeholder="Your name"></label>
         <label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
         <label>Message<textarea name="message" rows="5" required placeholder="Tell me about your project…"></textarea></label>
+        <input class="form__hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">
         <button class="btn btn--hire btn--block" type="submit">Send <span aria-hidden="true">→</span></button>
         <p class="form__note" id="formNote" role="status"></p>
       </form>
@@ -1252,7 +1256,7 @@ function openRole(i, opener) {
 }
 
 /* ------------------------------------------------------------------
-   CONTACT: details, socials, form (mailto — no backend)
+   CONTACT: details, socials, form (FormSubmit AJAX → inbox; mailto fallback)
 ------------------------------------------------------------------ */
 const SOCIAL_ICONS = {
   behance: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.2 11.4c.9-.4 1.5-1.2 1.5-2.4 0-2.2-1.6-2.9-3.6-2.9H1v11.8h5.3c2.1 0 4-.9 4-3.3 0-1.5-.7-2.7-2.1-3.2zM3.4 8h2.3c.9 0 1.6.3 1.6 1.2 0 .9-.6 1.3-1.5 1.3H3.4zm2.5 7.9H3.4v-3.2h2.6c1 0 1.8.4 1.8 1.6 0 1.2-.8 1.6-1.9 1.6zM16.9 9.2c-2.6 0-4.3 1.9-4.3 4.4 0 2.6 1.6 4.4 4.3 4.4 2 0 3.3-.9 3.9-2.8h-2.2c-.2.7-1 1-1.6 1-1.3 0-2-.8-2-2.1h5.9c.1-2.6-1.3-4.9-4-4.9zm-1.9 3.6c.1-1.1.8-1.8 1.9-1.8 1.1 0 1.7.7 1.8 1.8zM14.8 6.9h4.6v1.2h-4.6z"/></svg>',
@@ -1275,17 +1279,41 @@ $('#socials').innerHTML = CONFIG.socials.map(s => {
 $('#socials').addEventListener('click', e => { if (e.target.closest('[data-placeholder]')) e.preventDefault(); });
 $$('#cvButton, [data-cv]').forEach(a => { a.setAttribute('href', A(CONFIG.cvUrl)); a.setAttribute('download', 'Rein-Selorio-CV.pdf'); });
 $('#year').textContent = new Date().getFullYear();
-$('#contactForm').addEventListener('submit', e => {
+const FORM_ENDPOINT = 'https://formsubmit.co/ajax/';
+$('#contactForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const f = e.target, note = $('#formNote');
+  const f = e.target, note = $('#formNote'), btn = f.querySelector('button[type="submit"]');
   const name = f.name.value.trim(), email = f.email.value.trim(), msg = f.message.value.trim();
   note.classList.remove('err');
   if (!name || !email || !msg || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { note.textContent = 'Please fill in your name, a valid email, and a message.'; note.classList.add('err'); return; }
   if (isPlaceholder(CONFIG.email)) { note.textContent = 'Contact email isn\u2019t set up yet (placeholder) — please reach out on Behance for now.'; note.classList.add('err'); return; }
-  const subject = encodeURIComponent(`Portfolio enquiry from ${name}`);
-  const body = encodeURIComponent(`${msg}\n\n— ${name} (${email})`);
-  location.href = `mailto:${CONFIG.email}?subject=${subject}&body=${body}`;
-  note.textContent = 'Opening your email app…';
+  const mailto = `mailto:${CONFIG.email}?subject=${encodeURIComponent(`Portfolio enquiry from ${name}`)}&body=${encodeURIComponent(`${msg}\n\n— ${name} (${email})`)}`;
+  if (f._honey && f._honey.value) { note.textContent = 'Thanks! Your message is on its way to Rein.'; f.reset(); return; } // bot trap
+  const btnHTML = btn.innerHTML;
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Sending\u2026';
+  note.textContent = '';
+  try {
+    const res = await fetch(FORM_ENDPOINT + CONFIG.email, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ name, email, message: msg, _subject: `New message from your portfolio - ${name}`, _template: 'table', _captcha: 'false', _replyto: email, _honey: '' }),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    const ok = data.success === true || data.success === 'true';
+    const pending = !ok && /activat|confirm/i.test(String(data.message || ''));
+    if (!res.ok && !pending) throw new Error(data.message || `HTTP ${res.status}`);
+    if (!ok && !pending) throw new Error(data.message || 'Unexpected response');
+    if (pending) console.info('[contact] FormSubmit: delivery pending inbox activation —', data.message);
+    note.textContent = 'Thanks! Your message is on its way to Rein.';
+    f.reset();
+  } catch (err) {
+    console.warn('[contact] Sending failed:', err && err.message ? err.message : err);
+    note.classList.add('err');
+    note.innerHTML = `Sorry, your message couldn\u2019t be sent. Please email me directly at <a href="${esc(mailto)}">${esc(CONFIG.email)}</a>.`;
+  } finally {
+    btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = btnHTML;
+  }
 });
 
 /* ------------------------------------------------------------------
