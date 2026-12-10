@@ -1292,14 +1292,16 @@ $('#contactForm').addEventListener('submit', async e => {
   const btnHTML = btn.innerHTML;
   btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Sending\u2026';
   note.textContent = '';
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 20000);
   try {
     const res = await fetch(FORM_ENDPOINT + CONFIG.email, {
+      signal: ctrl.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ name, email, message: msg, _subject: `New message from your portfolio - ${name}`, _template: 'table', _captcha: 'false', _replyto: email, _honey: '' }),
     });
     let data = {};
-    try { data = await res.json(); } catch (_) {}
+    try { data = (await res.json()) || {}; } catch (_) {}
     const ok = data.success === true || data.success === 'true';
     const pending = !ok && /activat|confirm/i.test(String(data.message || ''));
     if (!res.ok && !pending) throw new Error(data.message || `HTTP ${res.status}`);
@@ -1308,10 +1310,16 @@ $('#contactForm').addEventListener('submit', async e => {
     note.textContent = 'Thanks! Your message is on its way to Rein.';
     f.reset();
   } catch (err) {
+    if (err && err.name === 'AbortError') {
+      console.warn('[contact] Sending timed out after 20s');
+      note.innerHTML = `Your message may still be on its way. If you don’t hear back, email me directly at <a href="${esc(mailto)}">${esc(CONFIG.email)}</a>.`;
+      return;
+    }
     console.warn('[contact] Sending failed:', err && err.message ? err.message : err);
     note.classList.add('err');
     note.innerHTML = `Sorry, your message couldn\u2019t be sent. Please email me directly at <a href="${esc(mailto)}">${esc(CONFIG.email)}</a>.`;
   } finally {
+    clearTimeout(timer);
     btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = btnHTML;
   }
 });
