@@ -1279,7 +1279,7 @@ $('#socials').innerHTML = CONFIG.socials.map(s => {
 $('#socials').addEventListener('click', e => { if (e.target.closest('[data-placeholder]')) e.preventDefault(); });
 $$('#cvButton, [data-cv]').forEach(a => { a.setAttribute('href', A(CONFIG.cvUrl)); a.setAttribute('download', 'Rein-Selorio-CV.pdf'); });
 $('#year').textContent = new Date().getFullYear();
-const FORM_ENDPOINT = 'https://formsubmit.co/ajax/';
+const FORM_ENDPOINT = 'https://formsubmit.co/ajax/51ab5709f72dc67829b5867d5b522a24'; // FormSubmit alias for CONFIG.email (activated)
 $('#contactForm').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, note = $('#formNote'), btn = f.querySelector('button[type="submit"]');
@@ -1294,7 +1294,7 @@ $('#contactForm').addEventListener('submit', async e => {
   note.textContent = '';
   const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const res = await fetch(FORM_ENDPOINT + CONFIG.email, {
+    const res = await fetch(FORM_ENDPOINT, {
       signal: ctrl.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
